@@ -1,18 +1,6 @@
 <template lang="pug">
 van-row
-  l-map(
-    style="height: calc(50vh - 50px); width: 100%",
-    :zoom="zoom",
-    :bounds="bounds",
-    :options="options",
-    ref="map"
-  )
-    map-tile
-    l-geo-json(v-if="geohashToDraw", :geojson="geohashToDraw")
-    l-marker(
-      v-if="myCoords.latitude",
-      :lat-lng="[myCoords.latitude, myCoords.longitude]"
-    )
+  geohash-map(:polygons="mapPolygons", :marker="mapMarker", :bbox="mapBBox")
   .block-title Geohash to display
   van-dropdown-menu
     van-dropdown-item(v-model="precision", :options="precisions")
@@ -30,124 +18,63 @@ van-row
       :title="'Precision ' + item.precision",
       :label="sizes[item.precision]",
       :value="item.geohash",
-      v-clipboard:copy="item.geohash",
-      v-clipboard:success="notifyClipSuccess",
-      v-clipboard:error="notifyClipError"
+      @click="copy(item.geohash)"
     )
 </template>
 
-<script>
-import {LMap, LMarker, LGeoJson} from 'vue2-leaflet';
-import {encode} from 'ngeohash';
-import {getBoundsFromHash} from '@/helpers/geohash';
-import bboxPolygon from '@turf/bbox-polygon';
-import sizes from '../helpers/sizes';
-import copy from '../mixins/copy';
-import MapTile from '@/components/MapTile';
+<script setup>
+import {computed, onMounted, reactive, ref} from 'vue';
+import GeohashMap from '@/components/GeohashMap.vue';
+import sizes from '@/helpers/sizes';
+import {encodeAllPrecisions} from '@/helpers/geohash';
+import {useCopy} from '@/composables/useCopy';
 
-export default {
-  components: {
-    LMap,
-    LMarker,
-    LGeoJson,
-    MapTile,
-  },
-  mixins: [copy],
-  data() {
-    return {
-      myCoords: {
-        latitude: null,
-        longitude: null,
+const {copy} = useCopy();
+
+const myCoords = reactive({
+  latitude: null,
+  longitude: null,
+});
+const location = reactive({
+  available: true,
+  loading: true,
+});
+
+const precision = ref(8);
+const precisions = Array.from({length: 12}, (_, i) => ({
+  text: `Precision ${i + 1}`,
+  value: i + 1,
+}));
+
+const geohashes = computed(() => {
+  if (myCoords.latitude === null) {
+    return [];
+  }
+  return encodeAllPrecisions(myCoords.latitude, myCoords.longitude).reverse();
+});
+
+const selectedGeohash = computed(() => geohashes.value.find((d) => d.precision === precision.value) ?? null);
+const mapPolygons = computed(() => (selectedGeohash.value ? [selectedGeohash.value.polygon] : []));
+const mapMarker = computed(() => (myCoords.latitude === null ? null : [myCoords.longitude, myCoords.latitude]));
+const mapBBox = computed(() => selectedGeohash.value?.bbox ?? null);
+
+onMounted(() => {
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        location.loading = false;
+        myCoords.latitude = position.coords.latitude;
+        myCoords.longitude = position.coords.longitude;
       },
-      location: {
-        available: true,
-        loading: true,
+      (err) => {
+        console.error(err);
+        location.available = false;
       },
-      zoom: 1,
-      bounds: [
-        [-45, -45],
-        [45, 45],
-      ],
-      url:
-        'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      options: {
-        zoomControl: true,
-      },
-      sizes,
-      precision: 8,
-      precisions: (function() {
-        const options = [];
-        for (let i = 1; i <= 12; i++) {
-          options.push({
-            text: `Precision ${i}`,
-            value: i,
-          });
-        }
-        return options;
-      }()),
-    };
-  },
-  computed: {
-    geohashes() {
-      if (this.myCoords.latitude !== null) {
-        const {latitude, longitude} = this.myCoords;
-        const list = [];
-        for (let i = 1; i <= 12; i++) {
-          const encoded = encode(latitude, longitude, i);
-          const [minLat, minLon, maxLat, maxLon] = getBoundsFromHash(encoded);
-          list.push({
-            precision: i,
-            geohash: encoded,
-            bbox: [minLon, minLat, maxLon, maxLat],
-            polygon: bboxPolygon([minLon, minLat, maxLon, maxLat]),
-          });
-        }
-        return list.reverse();
-      } else {
-        return [];
-      }
-    },
-    selectedGeohash() {
-      if (this.geohashes.length > 0) {
-        return this.geohashes.find((d) => d.precision === this.precision);
-      } else {
-        return null;
-      }
-    },
-    geohashToDraw() {
-      return this.selectedGeohash ? this.selectedGeohash.polygon : null;
-    },
-  },
-  watch: {
-    selectedGeohash(geohash) {
-      if (geohash) {
-        const {bbox} = geohash;
-        const [minLon, minLat, maxLon, maxLat] = bbox;
-        this.bounds = [
-          [minLat, minLon],
-          [maxLat, maxLon],
-        ];
-      }
-    },
-  },
-  mounted() {
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          this.location.loading = false;
-          this.myCoords.latitude = position.coords.latitude;
-          this.myCoords.longitude = position.coords.longitude;
-        },
-        (err) => {
-          console.error(err);
-          this.location.available = false;
-        }
-      );
-    } else {
-      this.location.available = false;
-    }
-  },
-};
+    );
+  } else {
+    location.available = false;
+  }
+});
 </script>
 
 <style scoped>

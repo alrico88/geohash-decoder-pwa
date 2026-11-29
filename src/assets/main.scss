@@ -45,3 +45,10 @@ body {
 .map-height {
   height: calc(50vh - 50px);
 }
+
+// Vant 2 rows were block containers unless type="flex"; Vant 4 rows are
+// always flex. Keep the Vant 2 layout (views put titles and cells straight
+// inside a van-row).
+.van-row {
+  display: block;
+}

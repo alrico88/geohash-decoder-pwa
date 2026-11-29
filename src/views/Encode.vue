@@ -3,24 +3,14 @@ van-row
   van-col(:span="24")
     van-row
       van-col(:span="24")
-        l-map(
-          style="height: calc(50vh - 50px); width: 100%",
-          :zoom="zoom",
-          :bounds="bounds",
-          :options="options",
-          ref="map"
+        geohash-map(
+          :polygons="mapPolygons",
+          :marker="mapMarker",
+          :bbox="mapBBox",
+          :fill-opacity="0.1",
+          :line-opacity="0.2",
+          @click="onMapClick"
         )
-          map-tile
-          l-geo-json(
-            v-for="item of geohashes",
-            :key="item.precision",
-            :geojson="item.polygon",
-            :options-style="optionsStyle"
-          )
-          l-marker(
-            v-if="coordinate.latitude",
-            :lat-lng="[coordinate.latitude, coordinate.longitude]"
-          )
     van-row
       van-col(:span="24")
         .block-title Encoded geohashes {{ geohashes.length > 0 ? '(Tap to copy and focus)' : '' }}
@@ -39,101 +29,48 @@ van-row
         )
 </template>
 
-<script>
-import {LMap, LGeoJson, LMarker} from 'vue2-leaflet';
-import {encode} from 'ngeohash';
-import bboxPolygon from '@turf/bbox-polygon';
-import {Toast} from 'vant';
-import sizes from '../helpers/sizes';
-import {getBoundsFromHash} from '@/helpers/geohash';
-import {mapGetters} from 'vuex';
-import MapTile from '@/components/MapTile';
+<script setup>
+import {computed, reactive, ref, watch} from 'vue';
+import GeohashMap from '@/components/GeohashMap.vue';
+import sizes from '@/helpers/sizes';
+import {encodeAllPrecisions, getBoundsFromHash} from '@/helpers/geohash';
+import {useCopy} from '@/composables/useCopy';
 
-export default {
-  components: {
-    LMap,
-    MapTile,
-    LGeoJson,
-    LMarker,
-  },
-  data() {
-    return {
-      zoom: 1,
-      bounds: [
-        [-45, -45],
-        [45, 45],
-      ],
-      options: {
-        zoomControl: true,
-      },
-      coordinate: {
-        latitude: null,
-        longitude: null,
-      },
-      optionsStyle: {
-        fillOpacity: 0.1,
-        opacity: 0.2,
-      },
-      sizes,
-    };
-  },
-  computed: {
-    ...mapGetters(['tileURL']),
-    geohashes() {
-      if (this.coordinate.latitude === null) {
-        return [];
-      } else {
-        const list = [];
-        const {latitude, longitude} = this.coordinate;
-        for (let i = 1; i <= 12; i++) {
-          const encoded = encode(latitude, longitude, i);
-          const [minLat, minLon, maxLat, maxLon] = getBoundsFromHash(encoded);
-          list.push({
-            precision: i,
-            geohash: encoded,
-            bbox: [minLon, minLat, maxLon, maxLat],
-            polygon: bboxPolygon([minLon, minLat, maxLon, maxLat]),
-          });
-        }
-        return list;
-      }
-    },
-  },
-  watch: {
-    geohashes(list) {
-      if (list.length > 0) {
-        const [firstCoord] = list;
-        const [minLon, minLat, maxLon, maxLat] = firstCoord.bbox;
-        this.bounds = [
-          [minLat, minLon],
-          [maxLat, maxLon],
-        ];
-      }
-    },
-  },
-  mounted() {
-    this.$nextTick(() => {
-      this.$refs.map.mapObject.on('click', (e) => {
-        const {lat, lng} = e.latlng;
-        this.coordinate.latitude = lat;
-        this.coordinate.longitude = lng;
-      });
-    });
-  },
-  methods: {
-    drawGeohash(geohash) {
-      this.$copyText(geohash).then(() => {
-        Toast.success('Copied');
-      });
+const {copy} = useCopy();
+const mapBBox = ref(null);
 
-      const [minLat, minLon, maxLat, maxLon] = getBoundsFromHash(geohash);
-      this.bounds = [
-        [minLat, minLon],
-        [maxLat, maxLon],
-      ];
-    },
-  },
-};
+const coordinate = reactive({
+  latitude: null,
+  longitude: null,
+});
+
+const geohashes = computed(() => {
+  if (coordinate.latitude === null) {
+    return [];
+  }
+  return encodeAllPrecisions(coordinate.latitude, coordinate.longitude);
+});
+
+const mapPolygons = computed(() => geohashes.value.map((d) => d.polygon));
+const mapMarker = computed(() => (coordinate.latitude === null ? null : [coordinate.longitude, coordinate.latitude]));
+
+watch(geohashes, (list) => {
+  if (list.length > 0) {
+    mapBBox.value = list[0].bbox;
+  }
+});
+
+function onMapClick({latitude, longitude}) {
+  coordinate.latitude = latitude;
+  coordinate.longitude = longitude;
+}
+
+function drawGeohash(geohash) {
+  copy(geohash, {duration: 2000});
+  // ngeohash bbox is [minLat, minLon, maxLat, maxLon]; MapLibre wants lon first.
+  const [minLat, minLon, maxLat, maxLon] = getBoundsFromHash(geohash);
+  mapBBox.value = [minLon, minLat, maxLon, maxLat];
+}
 </script>
 
 <style lang="scss">

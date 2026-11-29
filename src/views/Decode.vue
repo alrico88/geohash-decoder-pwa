@@ -3,21 +3,7 @@ van-row
   van-col(:span="24")
     van-row
       van-col(:span="24")
-        l-map(
-          style="height: calc(50vh - 50px); width: 100%",
-          :zoom="zoom",
-          :bounds="bounds",
-          :options="options"
-        )
-          map-tile
-          l-marker(
-            v-if="validInput && !invalidGeohash",
-            :lat-lng="[decoded.latitude, decoded.longitude]"
-          )
-          l-geo-json(
-            v-if="validInput && !invalidGeohash",
-            :geojson="decodedPoly"
-          )
+        geohash-map(:polygons="mapPolygons", :marker="mapMarker", :bbox="mapBBox")
     van-row
       van-col(:span="24")
         .block-title Geohash to Decode
@@ -47,84 +33,46 @@ van-row
         van-button.mt(
           block,
           v-if="validInput",
-          v-clipboard:copy="JSON.stringify(decoded)",
-          v-clipboard:success="notifyClipSuccess",
-          v-clipboard:error="notifyClipError"
+          @click="copy(JSON.stringify(decoded))"
         ) Copy center to clipboard
         van-button.mt(
           block,
           v-if="validInput",
-          v-clipboard:copy="JSON.stringify(decodedPoly)",
-          v-clipboard:success="notifyClipSuccess",
-          v-clipboard:error="notifyClipError"
+          @click="copy(JSON.stringify(decodedPoly))"
         ) Copy GeoJSON to clipboard
 </template>
 
-<script>
-import {decode, decode_bbox} from 'ngeohash';
-import {LMap, LMarker, LGeoJson} from 'vue2-leaflet';
-import bboxPolygon from '@turf/bbox-polygon';
-import copy from '../mixins/copy';
-import {mapGetters} from 'vuex';
-import MapTile from '@/components/MapTile';
+<script setup>
+import {computed, ref} from 'vue';
+import GeohashMap from '@/components/GeohashMap.vue';
+import {decode, getBoundsFromHash, getPolygonFromHash} from '@/helpers/geohash';
+import {useCopy} from '@/composables/useCopy';
 
-export default {
-  name: 'Decode',
-  components: {
-    LMap,
-    LMarker,
-    LGeoJson,
-    MapTile,
-  },
-  mixins: [copy],
-  data() {
-    return {
-      geohash: '',
-      zoom: 1,
-      bounds: [
-        [-45, -45],
-        [45, 45],
-      ],
-      options: {
-        zoomControl: true,
-        attribution: true,
-      },
-    };
-  },
-  computed: {
-    ...mapGetters(['tileURL']),
-    validInput() {
-      return this.geohash !== '';
-    },
-    decoded() {
-      return decode(this.geohash);
-    },
-    decodedBBox() {
-      return decode_bbox(this.geohash);
-    },
-    decodedPoly() {
-      const [minLat, minLon, maxLat, maxLon] = this.decodedBBox;
-      return bboxPolygon([minLon, minLat, maxLon, maxLat]);
-    },
-    invalidGeohash() {
-      const possibleValues = '0123456789bcdefghjkmnpqrstuvwxyz';
+defineOptions({name: 'Decode'});
 
-      const letters = this.geohash.split('');
+const {copy} = useCopy();
 
-      return letters.some((d) => !possibleValues.includes(d));
-    },
-  },
-  watch: {
-    decodedBBox(bounds) {
-      if (!this.invalidGeohash) {
-        this.bounds = [
-          [bounds[0], bounds[1]],
-          [bounds[2], bounds[3]],
-        ];
-      }
-    },
-  },
-};
+const geohash = ref('');
+
+const validGeohashChars = '0123456789bcdefghjkmnpqrstuvwxyz';
+
+const validInput = computed(() => geohash.value !== '');
+const decoded = computed(() => decode(geohash.value));
+const decodedBBox = computed(() => getBoundsFromHash(geohash.value));
+const decodedPoly = computed(() => getPolygonFromHash(geohash.value));
+const invalidGeohash = computed(() => geohash.value.split('').some((d) => !validGeohashChars.includes(d)));
+
+const showOnMap = computed(() => validInput.value && !invalidGeohash.value);
+const mapPolygons = computed(() => (showOnMap.value ? [decodedPoly.value] : []));
+const mapMarker = computed(() => (showOnMap.value ? [decoded.value.longitude, decoded.value.latitude] : null));
+// ngeohash bbox is [minLat, minLon, maxLat, maxLon]; MapLibre wants lon first.
+const mapBBox = computed(() => {
+  if (!showOnMap.value) {
+    return null;
+  }
+  const [minLat, minLon, maxLat, maxLon] = decodedBBox.value;
+  return [minLon, minLat, maxLon, maxLat];
+});
 </script>
 
 <style scoped lang="scss">

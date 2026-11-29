@@ -1,11 +1,8 @@
-import Vue from 'vue';
-import VueRouter from 'vue-router';
+import {createRouter, createWebHashHistory} from 'vue-router';
 import Decode from '../views/Decode.vue';
 import Encode from '../views/Encode.vue';
 import Position from '../views/Position.vue';
 import Options from '../views/Options.vue';
-
-Vue.use(VueRouter);
 
 const routes = [
   {
@@ -30,8 +27,8 @@ const routes = [
   },
 ];
 
-const router = new VueRouter({
+// Vue Router 3 defaulted to hash mode, so keep it for existing URLs (/#/encode).
+export default createRouter({
+  history: createWebHashHistory(),
   routes,
 });
-
-export default router;

@@ -1,26 +1,17 @@
-import Vue from 'vue';
+import {createApp} from 'vue';
+import {registerSW} from 'virtual:pwa-register';
+import {setWorkerUrl} from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import App from './App.vue';
-import './registerServiceWorker';
 import router from './router';
-import VueClipboard from 'vue-clipboard2';
-import Vant from 'vant';
-import 'vant/lib/index.css';
-import 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import 'leaflet-defaulticon-compatibility/dist/leaflet-defaulticon-compatibility.webpack.css';
-import 'leaflet-defaulticon-compatibility';
+import pinia from './store';
 
+import 'vant/lib/index.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
 import './assets/main.scss';
 
-import store from './store';
+setWorkerUrl(maplibreWorkerUrl);
 
-Vue.use(Vant);
-Vue.use(VueClipboard);
+createApp(App).use(pinia).use(router).mount('#app');
 
-Vue.config.productionTip = false;
-
-new Vue({
-  router,
-  store,
-  render: (h) => h(App),
-}).$mount('#app');
+registerSW({immediate: true});

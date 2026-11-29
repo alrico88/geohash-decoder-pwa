@@ -6,63 +6,40 @@ van-row
       readonly,
       clickable,
       label="Map style",
-      :value="selectedStyle",
+      :model-value="selectedStyleName",
       placeholder="Choose a map style",
       @click="showMapStylePicker = true"
     )
-    van-popup(v-model="showMapStylePicker", round, position="bottom")
+    van-popup(v-model:show="showMapStylePicker", round, position="bottom")
       van-picker(
         title="Map style",
         :columns="styles",
-        v-model="selectedStyle",
+        :model-value="[settings.mapStyle]",
         @cancel="showMapStylePicker = false",
-        @confirm="confirmMapStyle",
-        show-toolbar
+        @confirm="confirmMapStyle"
       )
         template(#confirm) Save
         template(#cancel) Cancel
 </template>
 
-<script>
-import {mapState, mapMutations} from 'vuex';
+<script setup>
+import {computed, ref} from 'vue';
+import {useSettingsStore} from '@/store/settings';
 
-const styleMappings = {
-  Colourful: 'color',
-  Light: 'light',
-  Dark: 'dark',
-};
+const settings = useSettingsStore();
 
-export default {
-  data() {
-    return {
-      styles: ['Colourful', 'Light', 'Dark'],
-      showMapStylePicker: false,
-    };
-  },
-  computed: {
-    ...mapState(['mapStyle']),
-    selectedStyle: {
-      get() {
-        return this.getFullName(this.mapStyle);
-      },
-      set(value) {
-        this.changeMapStyle(styleMappings[value]);
-      },
-    },
-  },
-  methods: {
-    ...mapMutations(['changeMapStyle']),
-    confirmMapStyle(value) {
-      this.selectedStyle = value;
-      this.showMapStylePicker = false;
-    },
-    getFullName(key) {
-      const asArray = Object.entries(styleMappings).map(([name, value]) => ({
-        name,
-        value,
-      }));
-      return asArray.find((d) => d.value === key).name;
-    },
-  },
-};
+const styles = [
+  {text: 'Colourful', value: 'color'},
+  {text: 'Light', value: 'light'},
+  {text: 'Dark', value: 'dark'},
+];
+
+const showMapStylePicker = ref(false);
+
+const selectedStyleName = computed(() => styles.find((d) => d.value === settings.mapStyle)?.text);
+
+function confirmMapStyle({selectedValues}) {
+  settings.changeMapStyle(selectedValues[0]);
+  showMapStylePicker.value = false;
+}
 </script>
